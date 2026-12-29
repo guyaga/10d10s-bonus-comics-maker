@@ -3,8 +3,10 @@
 // Real two-page book (StPageFlip, bundled): the cover stands alone, then facing
 // pages turn with a soft bend + shadow. Drag a corner / arrows / click / swipe / dots.
 //
-// Usage: node build-site.mjs [projectDir]
-// Config: reads `title`, `lettering.accent`/`boxFill`, optional site:{ctaUrl,ctaText}
+// Also writes a vertical scroll reader (webtoon style) for phones: <slug>-scroll.html.
+//
+// Usage: node build-site.mjs [projectDir] [--book-only] [--scroll-only]
+// Config: reads `title`, `lettering.accent`/`boxFill`, optional site:{ctaUrl,ctaText,when}
 
 import sharp from "sharp";
 import * as fs from "node:fs";
@@ -12,7 +14,8 @@ import * as path from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const projectDir = path.resolve(process.argv.slice(2).filter((a) => !a.startsWith("--"))[0] || process.cwd());
+const argv = process.argv.slice(2);
+const projectDir = path.resolve(argv.filter((a) => !a.startsWith("--"))[0] || process.cwd());
 const configPath = path.join(projectDir, "comic.config.mjs");
 const config = fs.existsSync(configPath) ? (await import(pathToFileURL(configPath).href)).default : {};
 const BASE = config.base ? path.resolve(config.base) : projectDir;
@@ -29,7 +32,11 @@ const ctaUrl = site.ctaUrl || "";
 const ctaText = site.ctaText || "";
 const ctaWhen = site.when || "";
 const [brandMain, brandSub] = title.includes(" - ") ? title.split(" - ") : [title, ""];
-const slug = (s) => String(s).replace(/[^a-z0-9]+/gi, "-").replace(/^-+|-+$/g, "").toLowerCase();
+const slug = (s) => String(s).replace(/[^a-z0-9\u0590-\u05FF]+/gi, "-").replace(/^-+|-+$/g, "").toLowerCase() || "comic";
+// right-to-left reader when the comic's lettering is mostly Hebrew/Arabic (override with site.rtl)
+const heb = (t) => /[\u0590-\u05FF\u0600-\u06FF]/.test(String(t || ""));
+const texts = (config.pages || []).flatMap((p) => (p.overlays || []).map((o) => o.text));
+const RTL = site.rtl ?? (heb(title) || (texts.length > 0 && texts.filter(heb).length >= texts.length / 2));
 
 const vJs = path.join(here, "..", "assets", "vendor", "page-flip.browser.js");
 const vCss = path.join(here, "..", "assets", "vendor", "page-flip.css");
@@ -197,7 +204,67 @@ if(document.readyState==='complete')startBook();else addEventListener('load',sta
 
 if (flipJs) html = html.replace(FLIPJS, () => flipJs);
 
-const out = path.join(BASE, slug(title) + ".html");
-fs.writeFileSync(out, html);
-console.log(`\nInteractive reader: ${out} (${(fs.statSync(out).size / 1024 / 1024).toFixed(1)} MB, ${files.length} pages)`);
-console.log("Two-page book (StPageFlip). Open in a browser or host it anywhere.");
+const bookName = slug(title) + ".html", scrollName = slug(title) + "-scroll.html";
+if (!argv.includes("--scroll-only")) {
+  const out = path.join(BASE, bookName);
+  fs.writeFileSync(out, html);
+  console.log(`\nBook reader:   ${out} (${(fs.statSync(out).size / 1024 / 1024).toFixed(1)} MB, ${files.length} pages)`);
+}
+
+// ---------- vertical scroll reader (webtoon style, phone first) ----------
+const scrollHtml = `<!doctype html>
+<html lang="${RTL ? "he" : "en"}" dir="${RTL ? "rtl" : "ltr"}">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
+<meta name="theme-color" content="#0b0b0c"/>
+<title>${esc(title)}</title>
+<style>
+:root{--accent:${accent};--cream:${cream};--bg:#0b0b0c}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--cream);font-family:${RTL ? '"Heebo","Rubik","Assistant",' : ""}system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+.prog{position:fixed;top:0;inset-inline-start:0;height:3px;width:0;background:var(--accent);z-index:20;box-shadow:0 0 10px var(--accent)}
+header{position:sticky;top:0;z-index:10;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;padding-top:max(12px,env(safe-area-inset-top));background:rgba(11,11,12,.86);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid rgba(245,243,238,.08);transition:transform .3s ease}
+header.hide{transform:translateY(-100%)}
+.brand{font-weight:800;font-size:15px;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brand b{color:var(--accent);font-weight:800}
+.meta{display:flex;align-items:center;gap:12px;font-size:12px;color:#a9a6a0}
+.meta a{color:var(--cream);text-decoration:none;border:1px solid rgba(245,243,238,.22);padding:6px 10px;border-radius:999px}
+main{max-width:760px;margin:0 auto;background:#000}
+main img{display:block;width:100%;height:auto;margin:0;content-visibility:auto}
+.end{max-width:760px;margin:0 auto;padding:48px 22px calc(56px + env(safe-area-inset-bottom));text-align:center}
+.end .k{font-size:${RTL ? "15px" : "12px"};letter-spacing:${RTL ? "0" : ".2em"};text-transform:uppercase;color:#8a8884;margin-bottom:18px}
+.end a.btn{display:inline-block;background:var(--accent);color:#fff;text-decoration:none;font-weight:800;padding:15px 26px;border-radius:12px;font-size:16px}
+.end .when{margin-top:12px;font-size:13px;color:#cfccc6}
+.top{margin-top:26px;display:inline-block;color:#a9a6a0;font-size:13px;text-decoration:none}
+</style>
+</head>
+<body>
+<div class="prog" id="prog"></div>
+<header id="hd"><div class="brand">${esc(brandMain)}${brandSub ? ` <b>${esc(brandSub)}</b>` : ""}</div><div class="meta"><span id="cnt">1 / ${files.length}</span>${argv.includes("--scroll-only") ? "" : `<a href="${esc(bookName)}">${RTL ? "תצוגת ספר" : "Book view"}</a>`}</div></header>
+<main id="pages">
+${images.map((src, i) => `<img src="${src}" alt="${RTL ? "עמוד" : "Page"} ${i + 1}" width="${meta0.width}" height="${meta0.height}" ${i > 1 ? 'loading="lazy" decoding="async"' : ""}/>`).join("\n")}
+</main>
+<section class="end">
+  <div class="k">${RTL ? "הסוף" : "The end"}</div>
+  ${ctaUrl ? `<a class="btn" href="${esc(ctaUrl)}" target="_blank" rel="noopener">${esc(ctaText || (RTL ? "להמשך" : "Continue"))}</a>${ctaWhen ? `<div class="when">${esc(ctaWhen)}</div>` : ""}` : ""}
+  <div><a class="top" href="#">${RTL ? "חזרה להתחלה" : "Back to the top"} &uarr;</a></div>
+</section>
+<script>
+(function(){
+  var prog=document.getElementById('prog'),hd=document.getElementById('hd'),cnt=document.getElementById('cnt'),imgs=[].slice.call(document.querySelectorAll('#pages img')),last=0;
+  function on(){var y=scrollY,max=document.documentElement.scrollHeight-innerHeight;prog.style.width=(max>0?Math.min(100,y/max*100):0)+'%';
+    hd.classList.toggle('hide',y>last&&y>120);last=y;
+    var mid=y+innerHeight*0.4,n=1;for(var i=0;i<imgs.length;i++){if(imgs[i].offsetTop<=mid)n=i+1;}cnt.textContent=n+' / '+imgs.length;}
+  addEventListener('scroll',on,{passive:true});addEventListener('resize',on);on();
+})();
+</script>
+</body>
+</html>`;
+if (!argv.includes("--book-only")) {
+  const out2 = path.join(BASE, scrollName);
+  fs.writeFileSync(out2, scrollHtml);
+  console.log(`Scroll reader: ${out2} (${(fs.statSync(out2).size / 1024 / 1024).toFixed(1)} MB) — vertical, phone first`);
+}
+console.log("Open in a browser or host anywhere (single self-contained files).");

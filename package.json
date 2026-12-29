@@ -1,13 +1,17 @@
 {
   "name": "comics-maker",
-  "version": "1.0.0",
-  "description": "Claude Code skill — create a full comic book end-to-end (plan, generate art with Gemini 3 Pro Image, letter, bind PDF). Course bonus for 10 Days, 10 Skills.",
+  "version": "2.0.0",
+  "description": "Claude Code skill: make a full comic book from an idea (approved character sheet, Nano Banana 3 art, RTL-aware face-safe lettering, print PDF with bleed, page-flip and scroll readers).",
   "type": "module",
   "private": true,
   "scripts": {
+    "doctor": "node scripts/doctor.mjs",
+    "fonts": "node scripts/install-fonts.mjs",
     "generate": "node scripts/generate.mjs",
     "assemble": "node scripts/assemble.mjs",
-    "pdf": "node scripts/make-pdf.mjs"
+    "pdf": "node scripts/make-pdf.mjs",
+    "site": "node scripts/build-site.mjs",
+    "narration": "node scripts/gen-narration.mjs"
   },
   "license": "MIT",
   "dependencies": {

@@ -1,15 +1,19 @@
 // Comics Maker — stage 2: generate the art.
 // Two backends, selectable per-config (`backend: "gemini" | "gpt2"`) or per-page:
-//   - "gemini" (default): Gemini 3 Pro Image (Nano Banana Pro) via @google/genai. Fast.
-//   - "gpt2": OpenAI gpt-image-2 via the Codex imagegen CLI. Sharper line work and
+//   - "gemini" (default): Nano Banana 3 (gemini-nano-banana-3) via @google/genai. Fast.
+//   - "gpt2": OpenAI GPT Image 2.5. Sharper line work and
 //             crisper in-art text; ~10x slower and pricier. Uses `edit --image <ref>`
 //             so the hero's face carries from the reference photo.
 // Both feed the reference photo(s) so the hero stays consistent (unless useRef:false).
 //
 // Usage:
-//   node generate.mjs [projectDir] [--only=id1,id2] [--retries=1]
+//   node generate.mjs [projectDir]                 -> character sheet first, then stops for approval
+//   node generate.mjs [projectDir] --approve-sheet -> marks the sheet approved, then draws the pages
+//   node generate.mjs [projectDir] --only=id1,id2  -> redo some pages (or --only=character-sheet)
+//   [--retries=1]
 //
-// Env: GEMINI_API_KEY (gemini backend), OPENAI_API_KEY + python + Codex imagegen (gpt2).
+// Env: GEMINI_API_KEY (gemini backend); OPENAI_API_KEY + the gpt2-image skill, or a
+// logged-in `codex` CLI (gpt2 backend).
 
 import { GoogleGenAI } from "@google/genai";
 import { spawnSync } from "node:child_process";
@@ -42,6 +46,22 @@ const config = (await import(pathToFileURL(configPath).href)).default;
 const BASE = config.base ? path.resolve(config.base) : projectDir;
 const BACKEND = config.backend || "gemini";
 const DEFAULT_ASPECT = config.defaultAspect || "3:4";
+const approveSheet = Boolean(getFlag("approve-sheet", false));
+
+// Every page prompt gets this rule so the art is ready for lettering. Never ask the model to
+// "leave space for captions": it then draws empty boxes. Ask for calm upper areas instead.
+const CLEAN_ART_RULE =
+  "LETTERING-READY ART: keep the upper part of every panel calm and uncluttered (sky, wall, shadow or a soft background) " +
+  "with no faces or important detail there. Do NOT draw any text boxes, caption boxes, frames inside the panels, " +
+  "rectangles, blank labels, empty banners, empty signs or empty speech bubbles. Do not write any words or letters " +
+  "unless the art direction above asks for specific text.";
+const withCleanArt = (prompt, page) =>
+  page.cleanArt === false || config.cleanArt === false || /do not draw any (text )?boxes/i.test(prompt) ? prompt : `${prompt}\n\n${CLEAN_ART_RULE}`;
+
+// ---- character sheet gate: the sheet is made first and approved before any page ----
+const CS = config.characterSheet || null;
+const sheetPath = CS ? path.join(BASE, "Character_Sheets", CS.file || "character_sheet.png") : null;
+const approvedMarker = CS ? path.join(BASE, "Character_Sheets", ".approved") : null;
 
 // ---- reference photos (paths for gpt2, inline data for gemini) ----
 function mimeFor(p) {
@@ -60,7 +80,7 @@ const refPaths = (config.refPhotos || []).map((rel) => {
 });
 
 // ---- gemini backend ----
-const GEMINI_MODEL = config.model || "gemini-3-pro-image-preview";
+const GEMINI_MODEL = config.model || "gemini-nano-banana-3";
 const GEMINI_IMAGE_SIZE = config.imageSize || "2K";
 let _ai = null, _refParts = null;
 function geminiClient() {
@@ -77,6 +97,7 @@ async function generateGemini(job) {
   const ai = geminiClient();
   const contents = [{ text: job.prompt }];
   if (job.useRef !== false) contents.push(..._refParts);
+  for (const p of job.extraRefs || []) contents.push({ inlineData: { mimeType: mimeFor(p), data: fs.readFileSync(p).toString("base64") } });
   const response = await ai.models.generateContent({
     model: GEMINI_MODEL,
     contents,
@@ -100,13 +121,11 @@ async function generateGemini(job) {
 
 // ---- gpt2 backend ----
 // Two modes:
-//   "codex" (default, FREE): drive the Codex CLI's built-in image_gen tool via
-//            `codex exec` on a ChatGPT-account login. No OPENAI_API_KEY billed.
-//   "api"  (paid): the Codex imagegen fallback CLI (scripts/image_gen.py), which
-//            calls the OpenAI gpt-image-2 Image API and needs OPENAI_API_KEY.
+//   "api"   (default): GPT Image 2.5 through the gpt2-image skill. Needs OPENAI_API_KEY, some cents a page.
+//   "codex" (free): the Codex CLI's own image tool on a ChatGPT login. It does not say which image model it used.
 const GPT2 = config.gpt2 || {};
-const GPT2_MODE = GPT2.mode || "codex";
-const CODEX_MODEL = GPT2.model || "gpt-5.5"; // must be allowed on the account's login
+const GPT2_MODE = GPT2.mode || "api";
+const CODEX_MODEL = GPT2.model || "gpt-6.3-astra"; // must be allowed on the account's login
 // The `codex` shell wrapper isn't directly spawnable on Windows; it just runs
 // `node .../@openai/codex/bin/codex.js`. Resolve that JS so we can spawn it with
 // the current Node (clean arg array, no shell quoting of the long prompt).
@@ -117,12 +136,10 @@ const CODEX_JS = GPT2.codexJs || process.env.CODEX_JS ||
     path.join(os.homedir(), ".npm-global", "lib", "node_modules", "@openai", "codex", "bin", "codex.js"),
   ].find((p) => fs.existsSync(p)) || null;
 const CODEX_BIN = GPT2.codexBin || process.env.CODEX_BIN || "codex";
-const CODEX_IMAGE_GEN = GPT2.codexImageGen || process.env.CODEX_IMAGE_GEN ||
-  path.join(os.homedir(), ".codex", "skills", ".system", "imagegen", "scripts", "image_gen.py");
-// gpt-image-2 (api mode) sizes: multiples of 16, ratio <= 3:1, 655,360..8,294,400 px.
+// GPT Image (api mode) sizes: multiples of 16, ratio <= 3:1, 655,360..8,294,400 px.
 const ASPECT_TO_GPT2_SIZE = {
   "3:4": "1536x2048", "4:3": "2048x1536",
-  "9:16": "1080x1920", "16:9": "1920x1080",
+  "9:16": "1152x2048", "16:9": "2048x1152",
   "2:3": "1024x1536", "3:2": "1536x1024", "1:1": "1024x1024",
 };
 const ASPECT_HINT = {
@@ -136,7 +153,8 @@ const ASPECT_HINT = {
 
 // FREE path: built-in image_gen via `codex exec`.
 function generateViaCodex(job) {
-  const useRef = job.useRef !== false && refPaths.length > 0;
+  const refs = [...(job.useRef !== false ? refPaths.slice(0, 1) : []), ...(job.extraRefs || [])];
+  const useRef = refs.length > 0;
   const out = job.outputPath.replace(/\\/g, "/");
   const hint = ASPECT_HINT[job.aspect || DEFAULT_ASPECT] || "a tall vertical portrait page";
   const mode = useRef
@@ -153,7 +171,7 @@ function generateViaCodex(job) {
       : "") +
     `\n\nART DIRECTION:\n${job.prompt}\n\n` +
     `Only render text that the art direction explicitly asks for (a title logo, SFX, signage). ` +
-    `Otherwise leave clean negative space and do NOT invent caption boxes, narration boxes, or speech bubbles. ` +
+    `Never draw empty caption boxes, narration boxes, frames, blank labels or empty speech bubbles. ` +
     `After generating, copy the final PNG to exactly ${out} (create folders as needed). ` +
     `Reply with only that absolute path.`;
 
@@ -161,7 +179,7 @@ function generateViaCodex(job) {
   const before = fs.existsSync(job.outputPath) ? fs.statSync(job.outputPath).mtimeMs : 0;
   const codexArgs = ["exec", "-m", CODEX_MODEL, "--dangerously-bypass-approvals-and-sandbox",
     "--skip-git-repo-check", "-C", BASE];
-  if (useRef) codexArgs.push("-i", refPaths[0]);
+  for (const r of refs) codexArgs.push("-i", r);
   codexArgs.push("-"); // prompt comes from stdin (the `-i` flag is variadic and would
                        // otherwise swallow a trailing prompt argument as another image)
 
@@ -176,29 +194,26 @@ function generateViaCodex(job) {
   return fs.statSync(job.outputPath).mtimeMs > before || before === 0;
 }
 
-// PAID path: gpt-image-2 via the Codex imagegen fallback CLI.
+// API path (default): GPT Image 2.5 Sunburst through the sibling gpt2-image skill. Uses every reference photo.
+const GPT2_RUNNER = GPT2.runner || path.join(os.homedir(), ".claude", "skills", "gpt2-image", "generate.mjs");
 function generateViaApi(job) {
-  if (!fs.existsSync(CODEX_IMAGE_GEN)) {
-    console.error(`   ERROR: Codex imagegen CLI not found at ${CODEX_IMAGE_GEN}`); return false;
+  if (!fs.existsSync(GPT2_RUNNER)) {
+    console.error(`   ERROR: the gpt2-image skill is missing (${GPT2_RUNNER}). Install it, or set gpt2.mode to "codex".`); return false;
   }
-  if (!process.env.OPENAI_API_KEY) { console.error("   ERROR: set OPENAI_API_KEY for gpt2 api mode."); return false; }
+  if (!process.env.OPENAI_API_KEY) { console.error('   ERROR: set OPENAI_API_KEY, or set gpt2.mode to "codex" for the free route.'); return false; }
   const size = GPT2.size || ASPECT_TO_GPT2_SIZE[job.aspect || DEFAULT_ASPECT] || "1536x2048";
-  const quality = GPT2.quality || "high";
   fs.mkdirSync(path.dirname(job.outputPath), { recursive: true });
-  const promptFile = path.join(path.dirname(job.outputPath), `.prompt_${job.id}.txt`);
-  fs.writeFileSync(promptFile, job.prompt);
-  const useRef = job.useRef !== false && refPaths.length > 0;
-  const sub = useRef ? "edit" : "generate";
-  const args = [CODEX_IMAGE_GEN, sub, "--prompt-file", promptFile, "--no-augment",
-    "--size", size, "--quality", quality, "--out", job.outputPath, "--force"];
-  if (useRef) args.push("--image", refPaths[0]);
-  const res = spawnSync(process.env.PYTHON || "python", args, { stdio: "inherit" });
-  try { fs.unlinkSync(promptFile); } catch {}
-  return res.status === 0 && fs.existsSync(job.outputPath);
+  const before = fs.existsSync(job.outputPath) ? fs.statSync(job.outputPath).mtimeMs : 0;
+  const args = [GPT2_RUNNER, "--prompt", job.prompt, "--size", size, "--quality", GPT2.quality || "high", "--output", job.outputPath];
+  if (GPT2.imageModel) args.push("--model", GPT2.imageModel);
+  if (job.useRef !== false) for (const p of refPaths) args.push("--ref", p);
+  for (const p of job.extraRefs || []) args.push("--ref", p);
+  const res = spawnSync(process.execPath, args, { stdio: "inherit" });
+  return res.status === 0 && fs.existsSync(job.outputPath) && fs.statSync(job.outputPath).mtimeMs > before;
 }
 
 function generateGpt2(job) {
-  if (refPaths.length > 1) console.log(`   note: gpt2 uses the first of ${refPaths.length} ref photos`);
+  if (GPT2_MODE !== "api" && refPaths.length > 1) console.log(`   note: gpt2 uses the first of ${refPaths.length} ref photos`);
   return GPT2_MODE === "api" ? generateViaApi(job) : generateViaCodex(job);
 }
 
@@ -209,30 +224,54 @@ async function runJob(job) {
 }
 
 // ---- build job list (character sheet first, then pages in order) ----
-const jobs = [];
-if (config.characterSheet) {
-  const cs = config.characterSheet;
-  jobs.push({
-    id: cs.id || "character-sheet",
-    prompt: cs.prompt,
-    outputPath: path.join(BASE, "Character_Sheets", cs.file || "character_sheet.png"),
-    aspect: cs.aspect || "16:9",
-    useRef: cs.useRef,
-    backend: cs.backend,
-  });
+const sheetId = CS ? CS.id || "character-sheet" : null;
+if (approveSheet) {
+  if (!CS) { console.error("This comic has no characterSheet in its config, nothing to approve."); process.exit(1); }
+  if (!fs.existsSync(sheetPath)) { console.error(`No character sheet yet at ${sheetPath}. Run generate.mjs first.`); process.exit(1); }
+  fs.writeFileSync(approvedMarker, new Date().toISOString());
+  console.log(`Character sheet approved: ${sheetPath}`);
 }
-for (const page of config.pages || []) {
-  jobs.push({
-    id: page.id,
-    prompt: page.prompt,
-    outputPath: path.join(BASE, "Pages", page.folder || page.id, page.file),
-    aspect: page.aspect,
-    useRef: page.useRef,
-    backend: page.backend,
-  });
-}
+const sheetJob = CS ? {
+  id: sheetId,
+  prompt: CS.prompt,
+  outputPath: sheetPath,
+  aspect: CS.aspect || "16:9",
+  useRef: CS.useRef,
+  backend: CS.backend,
+} : null;
+const approved = CS ? fs.existsSync(approvedMarker) && fs.existsSync(sheetPath) : true;
+// once approved, the sheet itself rides along as a reference on every page (turn off with characterSheet.asRef:false)
+const sheetRef = CS && approved && CS.asRef !== false ? [sheetPath] : [];
+const pageJobs = (config.pages || []).map((page) => ({
+  id: page.id,
+  prompt: withCleanArt(page.prompt, page),
+  outputPath: path.join(BASE, "Pages", page.folder || page.id, page.file),
+  aspect: page.aspect,
+  useRef: page.useRef,
+  backend: page.backend,
+  extraRefs: page.useSheet === false || page.useRef === false ? [] : sheetRef,
+}));
 
-const selected = onlyIds ? jobs.filter((j) => onlyIds.includes(j.id)) : jobs;
+let selected;
+const wantSheet = sheetJob && (onlyIds ? onlyIds.includes(sheetId) : !fs.existsSync(sheetPath));
+const wantPages = onlyIds ? pageJobs.filter((j) => onlyIds.includes(j.id)) : pageJobs;
+if (wantSheet) {
+  // a new sheet always needs a fresh approval, and no page is drawn in the same run
+  if (fs.existsSync(approvedMarker)) fs.unlinkSync(approvedMarker);
+  selected = [sheetJob];
+} else if (CS && !approved) {
+  console.log("\n========================================");
+  console.log("  WAITING FOR APPROVAL: character sheet");
+  console.log(`  Sheet: ${sheetPath}`);
+  console.log("  Show it to the user. If they like it:");
+  console.log(`    node generate.mjs "${projectDir}" --approve-sheet`);
+  console.log("  If not, change characterSheet.prompt and redo it:");
+  console.log(`    node generate.mjs "${projectDir}" --only=${sheetId}`);
+  console.log("========================================");
+  process.exit(0);
+} else {
+  selected = wantPages;
+}
 if (selected.length === 0) {
   console.error("Nothing to generate (check --only ids against your config).");
   process.exit(1);
@@ -267,3 +306,9 @@ if (failed.length) {
   console.log("  GENERATION COMPLETE!");
 }
 console.log("========================================");
+if (wantSheet && !failed.length) {
+  console.log("\nNEXT: show the character sheet to the user and get a yes before any page is drawn:");
+  console.log(`  ${sheetPath}`);
+  console.log(`  approve:  node generate.mjs "${projectDir}" --approve-sheet`);
+  console.log(`  redo:     node generate.mjs "${projectDir}" --only=${sheetId}`);
+}

@@ -26,7 +26,9 @@ if (process.platform === "win32") {
   fs.mkdirSync(dest, { recursive: true });
   for (const f of fonts) {
     const to = path.join(dest, f);
-    fs.copyFileSync(path.join(fontsDir, f), to);
+    if (fs.existsSync(to) && fs.statSync(to).size === fs.statSync(path.join(fontsDir, f)).size) { console.log(`already installed: ${f}`); continue; }
+    try { fs.copyFileSync(path.join(fontsDir, f), to); }
+    catch (e) { console.log(`skipped ${f}: ${e.code === "EBUSY" ? "in use (already installed)" : e.message}`); continue; }
     const reg = `New-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows NT\\CurrentVersion\\Fonts' ` +
       `-Name '${familyName(f)} (TrueType)' -Value '${to}' -PropertyType String -Force | Out-Null`;
     spawnSync("powershell", ["-NoProfile", "-Command", reg], { stdio: "ignore" });
@@ -38,7 +40,7 @@ if (process.platform === "win32") {
     : path.join(os.homedir(), ".local", "share", "fonts");
   fs.mkdirSync(dest, { recursive: true });
   for (const f of fonts) {
-    fs.copyFileSync(path.join(fontsDir, f), path.join(dest, f));
+    try { fs.copyFileSync(path.join(fontsDir, f), path.join(dest, f)); } catch (e) { console.log(`skipped ${f}: ${e.message}`); continue; }
     console.log(`installed ${f}`);
   }
   try { execFileSync("fc-cache", ["-f", dest], { stdio: "ignore" }); } catch {}

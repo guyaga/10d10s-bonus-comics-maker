@@ -11,9 +11,11 @@ node_modules/
 /Pages/
 /Assembled/
 /Character_Sheets/
-/Assets/
+/Audio/
 *.pdf
 
 # os / editor noise
 .DS_Store
 Thumbs.db
+*.html
+!assets/**

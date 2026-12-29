@@ -1,4 +1,5 @@
 // WORKED EXAMPLE — "The Debugger, Issue #1: Corrupt Memory" (12-page cyberpunk issue).
+// The hero "Max" is a stand-in: put your own name and photo in.
 //
 // Copy this file to your comic project as `comic.config.mjs`, drop a reference photo
 // at the `refPhotos` path, then run:
@@ -14,25 +15,25 @@ const stylePrefix =
   "Modern graphic novel comic book art style. Semi-realistic with heavy ink lines, bold outlines, and cel-shading coloring. Dark color palette with black and deep gray base, vibrant purple and cyan neon accents. High contrast noir lighting with neon glow effects. Cyberpunk aesthetic. The art style is inspired by Sean Murphy (Batman: White Knight) and Jock (Wytches).";
 
 const charDesc =
-  'The main character "Guy" looks exactly like the person in the reference photo: an early 30s male with short brown fade haircut (shorter on sides, slightly longer on top), a trimmed dark beard, black ear gauges/plugs in both ears, lean athletic build, intense determined eyes. He wears a black tactical jacket with glowing purple circuit-pattern trim lines over a black shirt.';
+  'The main character "Max" looks exactly like the person in the reference photo: an early 30s male with short brown fade haircut (shorter on sides, slightly longer on top), a trimmed dark beard, black ear gauges/plugs in both ears, lean athletic build, intense determined eyes. He wears a black tactical jacket with glowing purple circuit-pattern trim lines over a black shirt.';
 
 export default {
   title: "The Debugger - Issue 1",
   // base: defaults to the project dir you pass on the command line.
 
   // Art backend. "gemini" (default, fast, needs GEMINI_API_KEY) or "gpt2" (sharper +
-  // crisper in-art text; free via the Codex CLI's built-in image_gen on a ChatGPT login).
+  // crisper in-art text; GPT Image 2.5, needs OPENAI_API_KEY; mode "codex" is free on a ChatGPT login).
   // backend: "gpt2",
-  // gpt2: { mode: "codex", model: "gpt-5.5" },
+  // gpt2: { mode: "api", quality: "high" },
 
   refPhotos: ["Assets/hero-reference.jpg"], // <-- put YOUR hero photo here
   defaultAspect: "3:4",
   imageSize: "2K",
-  model: "gemini-3-pro-image-preview",
+  model: "gemini-nano-banana-3",
   pageSize: { widthIn: 6.625, heightIn: 10.25 }, // standard US comic book
 
   characterSheet: {
-    file: "guy_character_sheet.png",
+    file: "max_character_sheet.png",
     aspect: "16:9",
     prompt: `${stylePrefix}
 Create a professional comic book CHARACTER DESIGN SHEET for a cyberpunk hero.
@@ -40,7 +41,7 @@ ${charDesc}
 Show the character in 4 views on a single sheet arranged in a row:
 1) Front-facing view 2) Three-quarter angle view 3) Side profile view 4) Dynamic action pose (running or fighting stance).
 Dark charcoal gray background. Each pose should show the full body.
-Add the title text "GUY - THE DEBUGGER" at the top in bold purple glowing cyberpunk font.
+Add the title text "MAX - THE DEBUGGER" at the top in bold purple glowing cyberpunk font.
 Purple and cyan neon lighting accents throughout. The character must look identical to the reference photo provided.`,
   },
 
@@ -55,7 +56,7 @@ FULL PAGE COMIC BOOK SPLASH PAGE. Breathtaking aerial view of futuristic cyberpu
 The Mediterranean coastline glows with neon lights. Towering skyscrapers covered in holographic billboards and advertisements in Hebrew and English.
 Purple and cyan neon lights reflecting off wet streets far below. Dense layered city with old white Bauhaus buildings dwarfed beneath massive mega-structures.
 Flying vehicles with light trails streak between buildings. Rain falling softly.
-At the bottom, add a comic book caption box with the text: "Tel Aviv. 2049."
+Keep the lower sky and the bottom strip calm and dark (no boxes, no labels) for the narration.
 Dramatic cinematic composition, looking down at an angle across the city toward the glowing sea.`,
       overlays: [
         { type: "caption", text: '"They said the future would be wireless. They were wrong — everything is connected."', x: 0.03, y: 0.82, width: 820, fontSize: 26, wrap: 42 },
@@ -77,7 +78,7 @@ PANEL 3 (bottom, medium): His phone buzzes on the desk, screen glowing. The desk
 
 Must look like the reference photo. Dark atmospheric noir comic book lighting.`,
       overlays: [
-        { type: "caption", text: '"My name is Guy. I find bugs for a living."', x: 0.02, y: 0.01, width: 700, fontSize: 26, wrap: 36 },
+        { type: "caption", text: '"My name is Max. I find bugs for a living."', x: 0.02, y: 0.01, width: 700, fontSize: 26, wrap: 36 },
         { type: "caption", text: '"Not the kind that crawl. The kind that crash systems, drain accounts, erase people."', x: 0.02, y: 0.345, width: 760, fontSize: 24, wrap: 40 },
         { type: "caption", text: '"Tonight, a bug found me."', x: 0.02, y: 0.68, width: 520, fontSize: 26, wrap: 28 },
       ],
@@ -115,7 +116,7 @@ PANEL 1 (top, wide): The character holds up his arm - a wrist-mounted holographi
 
 PANEL 2 (middle): His eyes widen in shock and horror. Face lit by the holographic data in front of him. Thousands of corrupted identity files scroll past as holographic cards showing people's faces with "CORRUPTED" stamped across them in red.
 
-PANEL 3 (bottom, dramatic close-up): Among the holographic data, his OWN identity file floats, highlighted in glowing RED. Text reads "GUY - STATUS: SCHEDULED FOR OVERWRITE" in red digital font. His shocked face reflected in the holographic display.
+PANEL 3 (bottom, dramatic close-up): Among the holographic data, his OWN identity file floats, highlighted in glowing RED. Text reads "MAX - STATUS: SCHEDULED FOR OVERWRITE" in red digital font. His shocked face reflected in the holographic display.
 
 Dramatic revelation moment. Dark atmospheric lighting with holographic glow.`,
       overlays: [], // the model draws "CORRUPTED" / "SCHEDULED FOR OVERWRITE"
@@ -138,7 +139,7 @@ PANEL 4 (bottom-left): A drone's metallic arm SMASHES through the table above th
 
 PANEL 5 (bottom-right): The character sprints toward the back exit, data chip clutched in his hand. Glass and debris around him. Red laser sights visible on the walls behind him.
 
-High energy action sequence. Intense dramatic comic book style. Include comic SFX lettering like "KRASH!" and short shouts in speech bubbles.`,
+High energy action sequence. Intense dramatic comic book style. Include comic SFX lettering like "KRASH!" drawn into the art.`,
       overlays: [], // model bakes in SFX + shouts
     },
     {
@@ -269,7 +270,7 @@ Neon lights of the city reflect on wet rooftop surface. Dramatic and heroic comp
 At the bottom in stylized comic book title font: "THE DEBUGGER" with "TO BE CONTINUED..." beneath it.
 The character must look identical to the reference photo.`,
       overlays: [
-        { type: "caption", text: '"My name is Guy. I used to find bugs."', x: 0.03, y: 0.62, width: 620, fontSize: 26, wrap: 32 },
+        { type: "caption", text: '"My name is Max. I used to find bugs."', x: 0.03, y: 0.62, width: 620, fontSize: 26, wrap: 32 },
         { type: "caption", text: '"Now I AM the fix."', x: 0.03, y: 0.70, width: 400, fontSize: 28, wrap: 26 },
       ],
     },

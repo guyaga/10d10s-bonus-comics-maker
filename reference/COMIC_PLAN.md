@@ -30,7 +30,7 @@ shape and quality bar; replace the content for your own comic.
 
 ## STORY ARC — ISSUE #1: "CORRUPT MEMORY" (12 pages)
 1. **The City** (splash) — establishing Tel Aviv 2049. *"They said the future would be wireless..."*
-2. **Intro** (3 panels) — Guy at his desk. *"My name is Guy. I find bugs for a living."*
+2. **Intro** (3 panels) — Max at his desk. *"My name is Max. I find bugs for a living."*
 3. **The Client** (4 panels) — mystery woman, the data chip. *"...This chip has proof."*
 4. **The Revelation** (3 panels) — corrupted identities; his own marked **SCHEDULED FOR OVERWRITE**.
 5. **The Attack** (5 panels) — enforcement drones crash in.
