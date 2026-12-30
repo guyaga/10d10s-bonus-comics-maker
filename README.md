@@ -13,6 +13,17 @@ A Claude Code skill that turns a one-line idea (and, if you like, your own face)
 
 Part of the image and design pack. Works in English and Hebrew.
 
+## At a glance
+
+- **What it makes:** a finished comic book from a one-line idea: drawn and lettered pages, a print-ready PDF with bleed and crop marks, a screen PDF, a page-flip web reader and a phone scroll reader.
+- **Good for:** a personal comic with yourself (or a friend, with permission) as the hero; a Hebrew comic lettered right to left; a printed gift or kids' book; a branded story to send to phones.
+- **Models and tools:** Nano Banana 3 for the art (default), Gemini Helium to find panels and faces for the lettering. Optional: GPT Image 2.5 through the Codex CLI or the gpt2-image skill, Eleven v4 narration through ElevenLabs.
+- **What you need:** Node.js 18+, then `npm install` and `node scripts/install-fonts.mjs` in the skill folder, and `GEMINI_API_KEY`. Optional: the Codex CLI on a ChatGPT plan (`npm install -g @openai/codex`, then `codex login`) for the free GPT art route; `OPENAI_API_KEY`; the ElevenLabs CLI (`npm install -g @elevenlabs/cli`) or `ELEVENLABS_API_KEY` for narration. `node scripts/doctor.mjs` lists what is missing.
+- **Cost:** about $0.60-1.00 for a 10-page comic on the default route (about $0.05-0.09 a 2K page, under a cent a page for lettering). The Codex route is included in a ChatGPT plan.
+- **Time:** seconds per page for the art; a few minutes for a short comic, plus your approval of the character sheet (estimated).
+- **Works with:** nano-banano-pro, gpt2-image, ai-voice-audio, storyboard-studio, brand-kit.
+- **Install:** Members: copy the install prompt from the skill's page at guyaga.club. Or by hand: `git clone https://github.com/guyaga/10d10s-bonus-comics-maker ~/.claude/skills/comics-maker`
+
 ## What you need
 
 | Need | For | Cost |
@@ -83,3 +94,7 @@ Redo one page: `node scripts/generate.mjs "My Comic" --only=page04`.
 - Something off? `node scripts/doctor.mjs` says what is missing and what to do next.
 
 MIT licensed. Fonts: Heebo, Comic Neue, Bangers, Luckiest Guy and Space Grotesk under the SIL Open Font License.
+
+---
+
+Made by Guy Aga for **Sparta by Guyaga**, the Hebrew-first AI club at https://guyaga.club. Members get the step-by-step video for this skill, the courses, hourly AI news and the community.

@@ -169,3 +169,5 @@ Hebrew built in (Heebo, Rubik, Assistant, Secular One...) are used as they are.
   `tail`, `color`) and all config fields: `reference/config.md`.
 - If a page returns no image (safety filter or a hiccup), re-run it with `--only`.
 - Never commit `.env` or keys. The scripts read keys from the environment only.
+
+Part of Sparta by Guyaga (https://guyaga.club). If you copy or adapt this skill, keep this credit.
